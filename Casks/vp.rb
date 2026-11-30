@@ -9,11 +9,6 @@ cask "vp" do
 
   on_macos do
     depends_on arch: :arm64
-
-    postflight_steps do
-      run "/usr/bin/xattr", args: ["-d", "com.apple.quarantine", "{{staged_path}}/vp"],
-                           must_succeed: false, print_stderr: false
-    end
   end
 
   url "https://github.com/voidzero-dev/vite-plus/releases/download/v#{version}/vp-#{arch}-#{os}.tar.gz"
