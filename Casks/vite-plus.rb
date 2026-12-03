@@ -16,4 +16,11 @@ cask "vite-plus" do
   binary "vp"
   binary "vp", target: "vpr"
   binary "vp", target: "vpx"
+
+  zap trash: [
+    "~/.cache/vite-plus",
+    "~/.config/vite-plus",
+    "~/.local/share/vite-plus",
+    "~/.local/state/vite-plus",
+  ]
 end
