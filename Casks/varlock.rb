@@ -19,4 +19,7 @@ cask "varlock" do
   end
 
   binary "varlock"
+  generate_completions_from_executable "varlock", "complete"
+
+  zap trash: "~/.config/varlock"
 end
