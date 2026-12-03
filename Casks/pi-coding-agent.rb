@@ -1,4 +1,4 @@
-cask "pi" do
+cask "pi-coding-agent" do
   arch arm: "arm64", intel: "x64"
   os macos: "darwin", linux: "linux"
 
