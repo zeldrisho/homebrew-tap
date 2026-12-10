@@ -1,6 +1,6 @@
 cask "kotlin-toolchain" do
-  version "0.14.1"
-  sha256 "91d116a4ab534cb3b45ad505cf1c072c328703ab69a4880d8daa8b744cca594c"
+  version "0.15.0"
+  sha256 "b99647a39578d20ba932cc53d19523ee0a398bb9333f0faa4906c00fb58ef136"
 
   on_macos do
     zap trash: "~/Library/Caches/JetBrains/Kotlin/cli"
