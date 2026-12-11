@@ -2,11 +2,11 @@ cask "pi-coding-agent" do
   arch arm: "arm64", intel: "x64"
   os macos: "darwin", linux: "linux"
 
-  version "1.9.0"
-  sha256 arm:          "44f7e12c56ab2e444014dfc1ac5356be074f035d581da2b308514216aa2d38b9",
-         intel:        "e19cb8c6e05d7278af059d715027355962b886bea9d56b5f828a77d8df7a04b5",
-         arm64_linux:  "e3608e828dacdfaf0e02f5fece102ce71a11659027f2c8c902818684de1e27ad",
-         x86_64_linux: "fd0226bf0c1d11de33d7915d61fabc06f06c0549e9a5f2d4d936636a0293e842"
+  version "1.9.1"
+  sha256 arm:          "583b9dfb0c676e9737961d992ce5b16bf364d3650b7a313fca023d7cf0529339",
+         intel:        "4dd2b4211572806b786c0b556cb7a43effd62b007d7235394df1afcc335cc91f",
+         arm64_linux:  "b746a2f2b2f0bb1d6c6219ae370c23b91170b33652423d6f138fce703f00f225",
+         x86_64_linux: "14ec898a01f6d0b7ab5a7ce4f91727a34f643ad4061bf1da33bdf3b9a0b242a0"
 
   on_macos do
     depends_on macos: :ventura
