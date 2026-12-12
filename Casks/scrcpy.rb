@@ -2,10 +2,10 @@ cask "scrcpy" do
   arch arm: "aarch64", intel: "x86_64"
   os macos: "macos", linux: "linux"
 
-  version "5.0.1"
-  sha256 arm:          "33611e51977a8289e2e124b220f727895181ef2eb9060e0987a4dc2db9cf0d6b",
-         intel:        "31a5467a9e907f162b093267cbbab1276b15c6e709c2ea8159566a8d165beb50",
-         x86_64_linux: "9f969d30cc574816077edecda65719c1c70b0aee1df1ba5fa00779ac07b8fd6e"
+  version "5.1"
+  sha256 arm:          "7b7a3323ab4936bcfee60b4312c58406a8367339f528f5d3a0b871798a8eaa26",
+         intel:        "54a6b3184c72d6fb1a0dda7cb1f38cc6c83ea76f1d8d5ff221fe1a6870a2af93",
+         x86_64_linux: "2baf9aa7ce484f23fea9acde48dc9d339a271c04ba36df301a6741ffa96e769e"
 
   on_linux do
     depends_on arch: :x86_64
