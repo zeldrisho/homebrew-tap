@@ -2,11 +2,11 @@ cask "agent-browser" do
   arch arm: "arm64", intel: "x64"
   os macos: "darwin", linux: "linux"
 
-  version "0.45.0"
-  sha256 arm:          "bdd665cddefcc61488e0ffe383d7aee33d47b7a6b5b36dc75ae10d1e827826f7",
-         intel:        "4696167af4c90394c1cd1da78d461f39bd074d3e0d686ac57cf67b29e28b2171",
-         arm64_linux:  "dcdab91ae7ce8ee3bd6a189e3e5ce41b8f713e4b07c25cb18506b984960cd224",
-         x86_64_linux: "5eff2baaabb337ec728e4571ccfb228ad1fb6babce529fcaf7a6062fcdec6087"
+  version "0.45.1"
+  sha256 arm:          "2d066f18d715ef7e89eb5bd4026cd2a266e9532c9e1dcd07fe018bdf87183fc7",
+         intel:        "8bedfd15ffc822f171ea835272d2afb0524489ecbf1204ea4d52d8c8dcf17e7b",
+         arm64_linux:  "dfb777dc8730ed24ddbb9f832265307d3027c302660a04bd6c83f60fc7dc78c3",
+         x86_64_linux: "02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603"
 
   url "https://github.com/vercel-labs/agent-browser/releases/download/v#{version}/agent-browser-#{os}-#{arch}"
   name "agent-browser"
