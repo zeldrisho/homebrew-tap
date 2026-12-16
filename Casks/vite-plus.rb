@@ -2,11 +2,11 @@ cask "vite-plus" do
   arch arm: "aarch64", intel: "x86_64"
   os macos: "apple-darwin", linux: "unknown-linux-gnu"
 
-  version "1.10.0"
-  sha256 arm:          "d7f5b5981a1a31d95f6db20271a952b764e0283cacabdf60c8ff53e51df25031",
-         intel:        "5f9d4d28cb73abaae2a995f47fcfa27415b5df0b582012b2e448bb4a5b0076b1",
-         arm64_linux:  "00ea054093a3b72fb11635046ba3d52815699d23a2c61c236b214305f98dbae4",
-         x86_64_linux: "5f7704753378a5b568e4cbb8eed7bbc825c946ed0e4ebb0938cf22710da64623"
+  version "1.11.0"
+  sha256 arm:          "ac38f5af4dc689b4a50f387616e30c1d30196a058c70f0e458e84f1c87a8222b",
+         intel:        "606cd3b75328eba4b85704332250c40100d45a58b6390f37500e075f0fca3848",
+         arm64_linux:  "36dd88c858712d71a8daaf5ce4fde229f2d61438b8dd37ce7e4830d3705863c7",
+         x86_64_linux: "3f5cd63a182649a181172f7cce01f5a217cd7e6552b1cc3d6e746519b239df60"
 
   url "https://github.com/voidzero-dev/vite-plus/releases/download/v#{version}/vp-#{arch}-#{os}.tar.gz"
   name "Vite+"
