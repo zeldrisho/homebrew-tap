@@ -1,9 +1,12 @@
 """Update the Pi Roam server and host runtime pins from its stable manifest."""
 
 import argparse
+import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 PLATFORMS = ("darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64")
@@ -47,6 +50,34 @@ def pins(manifest):
     if len(esbuild_versions) != 1:
         raise ValueError("Expected one esbuild version for every platform")
     return build, server_sha, node, esbuild_versions.pop(), pi_env.split("-build.")[0], node_checksums, pi_env_checksums
+
+
+def verify_archives(manifest):
+    """Check the exact server and runtime archives before publishing their pins."""
+    pieces = manifest["pieces"]
+    archives = [pieces["pi-roam"], *(pieces[kind][platform]
+                                   for kind in ("node", "piEnv") for platform in PLATFORMS)]
+    with TemporaryDirectory(prefix="pi-roam-archives-") as directory:
+        archive = Path(directory) / "archive.tar.gz"
+        for piece in archives:
+            filename = piece["file"]
+            size = piece["size"]
+            if type(size) is not int or size <= 0:
+                raise ValueError(f"Invalid archive size for {filename}")
+            subprocess.run([
+                "curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+                "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "--max-time", "120",
+                "--max-filesize", str(size), "--output", str(archive),
+                f"https://dl.earendil.com/pi-roam/stable/files/{filename}",
+            ], check=True)
+            if archive.stat().st_size != size:
+                raise ValueError(f"Size mismatch for {filename}")
+            digest = hashlib.sha256()
+            with archive.open("rb") as file:
+                for chunk in iter(lambda: file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != piece["sha256"]:
+                raise ValueError(f"SHA-256 mismatch for {filename}")
 
 
 def replace_once(text, pattern, replacement):
@@ -93,5 +124,6 @@ if __name__ == "__main__":
     package = json.loads(args.package.read_text(encoding="utf-8"))
     new = update_cask(current, manifest, package)
     if new != current:
+        verify_archives(manifest)
         args.cask.write_text(new, encoding="utf-8")
         print(",".join(re.search(CASK_VERSION, new, flags=re.MULTILINE).groups()))
