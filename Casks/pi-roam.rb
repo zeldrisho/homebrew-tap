@@ -41,17 +41,18 @@ cask "pi-roam" do
   node_suffix = "-atomic-#{node_sha256[0, 24]}" if os == "linux"
   node_file = "node-v26.15.1-esbuild-0.28.2-#{platform}#{node_suffix}.tar.gz"
 
+  # The server deploys the daemon that matches each SSH target, not just its own.
   pi_env_sha256 = {
     "darwin-arm64" => "682ea11d6e799d389d706edb47d33636fdc820f2334cc593247db7b533fc8458",
     "darwin-x64"   => "5a67de996022a608f9e6e4fdc2cc8348ea4682da6af1a00e18bc8857f29d091f",
     "linux-arm64"  => "3765ea2b809c84727bfda0be1ffa6889f84796537063ed48994096a83bbd596d",
     "linux-x64"    => "e2b0001a9c69326fdc62dcfbbf41bd8147928091185263be1d7495d945791b5b",
-  }.fetch(platform)
+  }
   pi_env_version = "1.10.0-build.#{version.csv.second}"
-  pi_env_file = "pi-env-#{pi_env_version}-#{platform}.tar.gz"
+  pi_env_archives = pi_env_sha256.transform_keys { |target| "pi-env-#{pi_env_version}-#{target}.tar.gz" }
 
   scratch = "runtime-downloads"
-  archives = { node_file => node_sha256, pi_env_file => pi_env_sha256 }
+  archives = { node_file => node_sha256 }.merge(pi_env_archives)
   checksums = archives.map { |file, checksum| "#{checksum}  #{file}\n" }.join
   downloads = archives.keys.flat_map { |file| ["--output", file, "#{files_url}/#{file}"] }
 
@@ -74,8 +75,10 @@ cask "pi-roam" do
     run "/usr/bin/tar", args: ["-xzf", "#{scratch}/#{node_file}", "-C", "node"],
                         chdir: ".", writable_paths: ["node"]
     mkdir_p "pi-env"
-    run "/usr/bin/tar", args: ["-xzf", "#{scratch}/#{pi_env_file}", "-C", "pi-env"],
-                        chdir: ".", writable_paths: ["pi-env"]
+    pi_env_archives.each_key do |file|
+      run "/usr/bin/tar", args: ["-xzf", "#{scratch}/#{file}", "-C", "pi-env"],
+                          chdir: ".", writable_paths: ["pi-env"]
+    end
     remove scratch, recursive: true
   end
   preflight_steps steps: runtime_steps

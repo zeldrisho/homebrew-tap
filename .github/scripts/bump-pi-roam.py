@@ -105,8 +105,9 @@ def update_cask(cask, manifest, package):
     for name, checksums in (("node_sha256", node_checksums), ("pi_env_sha256", pi_env_checksums)):
         lines = "\n".join(f'    "{platform}"{" " * (12 - len(platform))} => "{checksums[platform]}",'
                           for platform in PLATFORMS)
-        pattern = rf'^  {name} = \{{\n(?:    "[a-z0-9-]+" +=> "{DIGEST}",\n){{4}}  \}}\.fetch\(platform\)$'
-        updated = replace_once(updated, pattern, f"  {name} = {{\n{lines}\n  }}.fetch(platform)")
+        suffix = ".fetch(platform)" if name == "node_sha256" else ""
+        pattern = rf'^  {name} = \{{\n(?:    "[a-z0-9-]+" +=> "{DIGEST}",\n){{4}}  \}}{re.escape(suffix)}$'
+        updated = replace_once(updated, pattern, f"  {name} = {{\n{lines}\n  }}{suffix}")
 
     if build == old_build and updated != cask:
         raise ValueError("Pi Roam stable manifest changed the pins for an existing build")
