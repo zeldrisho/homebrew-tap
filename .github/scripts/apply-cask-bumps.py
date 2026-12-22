@@ -13,6 +13,9 @@ def read_proposals(directory):
     ).split("\0"))
     updates = {}
     for proposal in sorted(directory.glob("*.json")):
+        # Pi Roam's runtime pins must be updated alongside the server archive.
+        if proposal.stem == "pi-roam":
+            continue
         data = json.loads(proposal.read_text(encoding="utf-8"))
         token = proposal.stem
         casks = data["casks"]
