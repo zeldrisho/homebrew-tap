@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/autobump.yml
       - .github/scripts/apply-cask-bumps.py
+      - .github/scripts/bump-pi-roam.py
   workflow_dispatch:
   schedule:
     # Every day at 16:35 UTC
@@ -43,6 +44,24 @@ jobs:
           brew bump --cask --tap="$TAP_NAME" --write-pr-to="$proposals"
           python3 .github/scripts/apply-cask-bumps.py "$proposals"
 
+          # Pi Roam needs its server archive and all runtime pins bumped together.
+          if [[ -f Casks/pi-roam.rb ]]; then
+            manifest="$(mktemp "$RUNNER_TEMP/pi-roam-manifest.XXXXXX")"
+            package="$(mktemp "$RUNNER_TEMP/pi-roam-package.XXXXXX")"
+            curl_options=(--disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 60)
+            curl "${curl_options[@]}" --output "$manifest" https://dl.earendil.com/pi-roam/stable/manifest.json
+            commit="$(jq -er '.sha | select(type == "string" and test("^[0-9a-f]{40}$"))' "$manifest")"
+            curl "${curl_options[@]}" --output "$package" "https://raw.githubusercontent.com/earendil-works/pi/$commit/apps/roam/package.json"
+            version="$(python3 .github/scripts/bump-pi-roam.py "$manifest" "$package" Casks/pi-roam.rb)"
+            if [[ -n "$version" ]]; then
+              brew trust --tap "$TAP_NAME"
+              brew style "$TAP_NAME/pi-roam"
+              brew audit --cask --online "$TAP_NAME/pi-roam"
+              brew livecheck --cask "$TAP_NAME/pi-roam"
+              echo "pi-roam-version=$version" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
           if git diff --quiet -- Casks/; then
             echo 'No cask bumps available.'
             exit 0
@@ -58,6 +77,7 @@ jobs:
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
         env:
           PROPOSALS: ${{ steps.cask-bumps.outputs.proposals }}
+          PI_ROAM_VERSION: ${{ steps.cask-bumps.outputs.pi-roam-version }}
         run: |
           if git diff --quiet -- Casks/; then
             exit 0
@@ -66,4 +86,7 @@ jobs:
           git config --local user.name 'github-actions[bot]'
           git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
           python3 .github/scripts/apply-cask-bumps.py --commit "$PROPOSALS"
+          if [[ -n "$PI_ROAM_VERSION" ]]; then
+            git commit --only -m "pi-roam $PI_ROAM_VERSION" -- Casks/pi-roam.rb
+          fi
           git push origin HEAD:refs/heads/main
