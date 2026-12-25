@@ -2,8 +2,8 @@ cask "pi-roam" do
   arch arm: "arm64", intel: "x64"
   os macos: "darwin", linux: "linux"
 
-  version "1.10.0,202612211633"
-  sha256 "2cdf2cf46eb96694ec51419f9534ada349438ea649ede76ee091a9e57dd31c22"
+  version "1.12.0,202612251826"
+  sha256 "b69a0d18d857765331dd8b400cf1a202bb94a198bf40f7af49f1339801846d09"
 
   channel_url = "https://dl.earendil.com/pi-roam/stable"
   files_url = "#{channel_url}/files"
@@ -43,12 +43,12 @@ cask "pi-roam" do
 
   # The server deploys the daemon that matches each SSH target, not just its own.
   pi_env_sha256 = {
-    "darwin-arm64" => "682ea11d6e799d389d706edb47d33636fdc820f2334cc593247db7b533fc8458",
-    "darwin-x64"   => "5a67de996022a608f9e6e4fdc2cc8348ea4682da6af1a00e18bc8857f29d091f",
-    "linux-arm64"  => "3765ea2b809c84727bfda0be1ffa6889f84796537063ed48994096a83bbd596d",
-    "linux-x64"    => "e2b0001a9c69326fdc62dcfbbf41bd8147928091185263be1d7495d945791b5b",
+    "darwin-arm64" => "c6611f69958b5ab2e790ebe867f130098de3741d04d1d887ae57850e2d9340a0",
+    "darwin-x64"   => "ee6b3031589c4e0b2240320ff829fa35128083244d91eea4770a72a038e0f2be",
+    "linux-arm64"  => "66d83f30e9bcae79d89b21c701dfccc7fed63a18743e1ee190d00b558ff986b7",
+    "linux-x64"    => "5090ed977ab3f19048a67545edac188b574af3f74d3e2d03eee02c1e45fa971d",
   }
-  pi_env_version = "1.10.0-build.#{version.csv.second}"
+  pi_env_version = "1.12.0-build.#{version.csv.second}"
   pi_env_archives = pi_env_sha256.transform_keys { |target| "pi-env-#{pi_env_version}-#{target}.tar.gz" }
 
   scratch = "runtime-downloads"
