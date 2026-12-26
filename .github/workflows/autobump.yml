@@ -7,8 +7,9 @@ on:
       - main
     paths:
       - .github/workflows/autobump.yml
-      - .github/scripts/apply-cask-bumps.py
-      - .github/scripts/bump-pi-roam.py
+      - .github/autobump-runtime-casks.txt
+      - .github/scripts/autobump-proposals.py
+      - .github/scripts/autobump-runtime.py
   workflow_dispatch:
   schedule:
     # Every day at 16:35 UTC
@@ -23,6 +24,9 @@ defaults:
 jobs:
   autobump:
     runs-on: ubuntu-latest
+    env:
+      # These casks must never go through ordinary bumps, even if their layout changes.
+      RUNTIME_CASK_REGISTRY: .github/autobump-runtime-casks.txt
     permissions:
       contents: write
       pull-requests: read
@@ -41,18 +45,16 @@ jobs:
         run: |
           proposals="$(mktemp -d "$RUNNER_TEMP/cask-bumps.XXXXXX")"
           echo "proposals=$proposals" >> "$GITHUB_OUTPUT"
-          # Check Pi Roam separately: it needs all of its runtime pins bumped together.
+          python3 .github/scripts/autobump-proposals.py list --exclude-file "$RUNTIME_CASK_REGISTRY" > "$proposals/casks"
           casks=()
           while IFS= read -r -d '' path; do
             token="${path##*/}"
-            if [[ "$token" == *.rb && "$token" != pi-roam.rb ]]; then
-              casks+=("$TAP_NAME/${token%.rb}")
-            fi
-          done < <(git ls-files -z -- Casks/)
+            casks+=("$TAP_NAME/${token%.rb}")
+          done < "$proposals/casks"
           if [[ -n "${casks[0]:-}" ]]; then
             brew bump --cask --write-pr-to="$proposals" "${casks[@]}"
           fi
-          python3 .github/scripts/apply-cask-bumps.py "$proposals"
+          python3 .github/scripts/autobump-proposals.py apply --exclude-file "$RUNTIME_CASK_REGISTRY" "$proposals"
 
           if git diff --quiet -- Casks/; then
             echo 'No cask bumps available.'
@@ -76,44 +78,46 @@ jobs:
 
           git config --local user.name 'github-actions[bot]'
           git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          python3 .github/scripts/apply-cask-bumps.py --commit "$PROPOSALS"
+          python3 .github/scripts/autobump-proposals.py commit --exclude-file "$RUNTIME_CASK_REGISTRY" "$PROPOSALS"
           git push origin HEAD:refs/heads/main
 
-      # Publish general bumps first, so failures in Pi Roam's release feed cannot block them.
-      - name: Preview and validate Pi Roam bump
-        id: pi-roam-bump
+      # Publish general bumps first, so failures in the runtime feed cannot block them.
+      - name: Preview and validate runtime cask bump
+        id: runtime-bump
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
         env:
           TAP_NAME: ${{ steps.set-up-homebrew.outputs.tap-name }}
         run: |
-          if [[ ! -f Casks/pi-roam.rb ]]; then
+          if ! runtime_cask="$(python3 .github/scripts/autobump-runtime.py find "$RUNTIME_CASK_REGISTRY")"; then
+            echo '::warning::Runtime cask selection failed; skipping the runtime bump.'
             exit 0
           fi
-          manifest="$(mktemp "$RUNNER_TEMP/pi-roam-manifest.XXXXXX")"
-          package="$(mktemp "$RUNNER_TEMP/pi-roam-package.XXXXXX")"
-          curl_options=(--disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 60)
-          curl "${curl_options[@]}" --output "$manifest" https://dl.earendil.com/pi-roam/stable/manifest.json
-          commit="$(jq -er '.sha | select(type == "string" and test("^[0-9a-f]{40}$"))' "$manifest")"
-          curl "${curl_options[@]}" --output "$package" "https://raw.githubusercontent.com/earendil-works/pi/$commit/apps/roam/package.json"
-          version="$(python3 .github/scripts/bump-pi-roam.py "$manifest" "$package" Casks/pi-roam.rb)"
+          if [[ -z "$runtime_cask" ]]; then
+            exit 0
+          fi
+          version="$(python3 .github/scripts/autobump-runtime.py bump "$runtime_cask")"
           if [[ -z "$version" ]]; then
             exit 0
           fi
 
-          git diff --check -- Casks/pi-roam.rb
+          token="${runtime_cask##*/}"
+          cask="$TAP_NAME/${token%.rb}"
+          git diff --check -- "$runtime_cask"
           brew trust --tap "$TAP_NAME"
-          brew style "$TAP_NAME/pi-roam"
-          brew audit --cask --online "$TAP_NAME/pi-roam"
-          brew livecheck --cask "$TAP_NAME/pi-roam"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          brew style "$cask"
+          brew audit --cask --online "$cask"
+          brew livecheck --cask "$cask"
+          printf 'cask=%s\nversion=%s\n' "$runtime_cask" "$version" >> "$GITHUB_OUTPUT"
 
-      - name: Push Pi Roam bump to main
-        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && steps.pi-roam-bump.outputs.version != ''
+      - name: Push runtime cask bump to main
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && steps.runtime-bump.outputs.version != ''
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
         env:
-          PI_ROAM_VERSION: ${{ steps.pi-roam-bump.outputs.version }}
+          RUNTIME_CASK: ${{ steps.runtime-bump.outputs.cask }}
+          RUNTIME_CASK_VERSION: ${{ steps.runtime-bump.outputs.version }}
         run: |
           git config --local user.name 'github-actions[bot]'
           git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit --only -m "pi-roam $PI_ROAM_VERSION" -- Casks/pi-roam.rb
+          subject="$(python3 .github/scripts/autobump-proposals.py subject "$RUNTIME_CASK" "$RUNTIME_CASK_VERSION")"
+          git commit --only -m "$subject" -- "$RUNTIME_CASK"
           git push origin HEAD:refs/heads/main
