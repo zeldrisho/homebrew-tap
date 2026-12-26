@@ -1,4 +1,4 @@
-"""Update the Pi Roam server and host runtime pins from its stable manifest."""
+"""Update a cask's server and host runtime pins from a runtime manifest."""
 
 import argparse
 import hashlib
@@ -13,6 +13,34 @@ PLATFORMS = ("darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64")
 DIGEST = r"[0-9a-f]{64}"
 SEMVER = r"[0-9]+\.[0-9]+\.[0-9]+"
 CASK_VERSION = rf'^  version "({SEMVER}),([0-9]{{12}})"$'
+RUNTIME_PINS = re.compile(r"^  (node_sha256|pi_env_sha256) = \{$", re.MULTILINE)
+CURL = ["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+        "--proto", "=https", "--proto-redir", "=https", "--retry", "3"]
+
+
+def find_cask():
+    # Casks bundling both runtimes need their pins updated alongside the server.
+    paths = subprocess.check_output(["git", "ls-files", "-z", "--", "Casks/"], text=True)
+    matches = []
+    for name in filter(None, paths.split("\0")):
+        path = Path(name)
+        if path.suffix == ".rb" and not path.is_symlink() and path.is_file():
+            if set(RUNTIME_PINS.findall(path.read_text(encoding="utf-8"))) == {"node_sha256", "pi_env_sha256"}:
+                matches.append(path)
+    if len(matches) > 1:
+        raise ValueError(f"Expected at most one runtime cask, found: {matches}")
+    return matches[0] if matches else None
+
+
+def source_url(cask, variable):
+    urls = re.findall(rf'^ +{variable} = "(https://[^"\s]+)"$', cask, flags=re.MULTILINE)
+    if len(urls) != 1:
+        raise ValueError(f"Expected exactly one HTTPS {variable} in the runtime cask")
+    return urls[0]
+
+
+def fetch_json(url):
+    return json.loads(subprocess.check_output([*CURL, "--max-time", "60", "--url", url]))
 
 
 def checked(pattern, value):
@@ -21,15 +49,15 @@ def checked(pattern, value):
     return value
 
 
-def pins(manifest):
+def pins(manifest, server_key):
     if manifest["format"] != 2:
-        raise ValueError("Unsupported Pi Roam manifest format")
+        raise ValueError("Unsupported runtime manifest format")
     build = checked(r"[0-9]{12}", manifest["build"])
     node = checked(rf"v{SEMVER}", manifest["node"])
     pi_env = checked(rf"{SEMVER}-build\.{build}", manifest["piEnv"])
     pieces = manifest["pieces"]
-    server = pieces["pi-roam"]
-    checked(rf"pi-roam-{build}\.tar\.gz", server["file"])
+    server = pieces[server_key]
+    checked(rf"{re.escape(server_key)}-{build}\.tar\.gz", server["file"])
     server_sha = checked(DIGEST, server["sha256"])
 
     node_checksums, pi_env_checksums = {}, {}
@@ -52,12 +80,12 @@ def pins(manifest):
     return build, server_sha, node, esbuild_versions.pop(), pi_env.split("-build.")[0], node_checksums, pi_env_checksums
 
 
-def verify_archives(manifest):
+def verify_archives(manifest, server_key, channel_url):
     """Check the exact server and runtime archives before publishing their pins."""
     pieces = manifest["pieces"]
-    archives = [pieces["pi-roam"], *(pieces[kind][platform]
-                                   for kind in ("node", "piEnv") for platform in PLATFORMS)]
-    with TemporaryDirectory(prefix="pi-roam-archives-") as directory:
+    archives = [pieces[server_key], *(pieces[kind][platform]
+                                    for kind in ("node", "piEnv") for platform in PLATFORMS)]
+    with TemporaryDirectory(prefix="runtime-archives-") as directory:
         archive = Path(directory) / "archive.tar.gz"
         for piece in archives:
             filename = piece["file"]
@@ -65,10 +93,9 @@ def verify_archives(manifest):
             if type(size) is not int or size <= 0:
                 raise ValueError(f"Invalid archive size for {filename}")
             subprocess.run([
-                "curl", "--disable", "--fail", "--silent", "--show-error", "--location",
-                "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "--max-time", "120",
+                *CURL, "--max-time", "120",
                 "--max-filesize", str(size), "--output", str(archive),
-                f"https://dl.earendil.com/pi-roam/stable/files/{filename}",
+                f"{channel_url}/files/{filename}",
             ], check=True)
             if archive.stat().st_size != size:
                 raise ValueError(f"Size mismatch for {filename}")
@@ -87,15 +114,15 @@ def replace_once(text, pattern, replacement):
     return updated
 
 
-def update_cask(cask, manifest, package):
-    build, server_sha, node, esbuild, pi_env, node_checksums, pi_env_checksums = pins(manifest)
+def update_cask(cask, manifest, package, server_key):
+    build, server_sha, node, esbuild, pi_env, node_checksums, pi_env_checksums = pins(manifest, server_key)
     release = checked(SEMVER, package["version"])
     versions = re.findall(CASK_VERSION, cask, flags=re.MULTILINE)
     if len(versions) != 1:
         raise ValueError("Expected exactly one cask version")
     old_release, old_build = versions[0]
     if build < old_build or tuple(map(int, release.split("."))) < tuple(map(int, old_release.split("."))):
-        raise ValueError(f"Refusing to downgrade Pi Roam from {old_release},{old_build} to {release},{build}")
+        raise ValueError(f"Refusing to downgrade from {old_release},{old_build} to {release},{build}")
 
     updated = replace_once(cask, CASK_VERSION, f'  version "{release},{build}"')
     updated = replace_once(updated, rf'^  sha256 "{DIGEST}"$', f'  sha256 "{server_sha}"')
@@ -110,21 +137,34 @@ def update_cask(cask, manifest, package):
         updated = replace_once(updated, pattern, f"  {name} = {{\n{lines}\n  }}{suffix}")
 
     if build == old_build and updated != cask:
-        raise ValueError("Pi Roam stable manifest changed the pins for an existing build")
+        raise ValueError("Runtime manifest changed the pins for an existing build")
     return updated
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path)
-    parser.add_argument("package", type=Path)
-    parser.add_argument("cask", type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("find", help="find the tracked cask with runtime pins")
+    bump = commands.add_parser("bump", help="check a runtime cask for updates")
+    bump.add_argument("cask", type=Path)
     args = parser.parse_args()
-    current = args.cask.read_text(encoding="utf-8")
-    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-    package = json.loads(args.package.read_text(encoding="utf-8"))
-    new = update_cask(current, manifest, package)
-    if new != current:
-        verify_archives(manifest)
-        args.cask.write_text(new, encoding="utf-8")
-        print(",".join(re.search(CASK_VERSION, new, flags=re.MULTILINE).groups()))
+
+    if args.command == "find":
+        path = find_cask()
+        if path is not None:
+            print(path)
+    else:
+        current = args.cask.read_text(encoding="utf-8")
+        channel = source_url(current, "channel_url").rstrip("/")
+        package_url = source_url(current, "package_url")
+        if package_url.count("#{commit}") != 1:
+            raise ValueError("Expected the package URL to include the manifest commit")
+        manifest = fetch_json(f"{channel}/manifest.json")
+        commit = checked(r"[0-9a-f]{40}", manifest["sha"])
+        package = fetch_json(package_url.replace("#{commit}", commit))
+        server_key = args.cask.stem
+        new = update_cask(current, manifest, package, server_key)
+        if new != current:
+            verify_archives(manifest, server_key, channel)
+            args.cask.write_text(new, encoding="utf-8")
+            print(",".join(re.search(CASK_VERSION, new, flags=re.MULTILINE).groups()))
