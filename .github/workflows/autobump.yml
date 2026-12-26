@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - .github/workflows/autobump.yml
+      - .github/autobump-runtime-casks.txt
       - .github/scripts/autobump-proposals.py
       - .github/scripts/autobump-runtime.py
   workflow_dispatch:
@@ -23,6 +24,9 @@ defaults:
 jobs:
   autobump:
     runs-on: ubuntu-latest
+    env:
+      # These casks must never go through ordinary bumps, even if their layout changes.
+      RUNTIME_CASK_REGISTRY: .github/autobump-runtime-casks.txt
     permissions:
       contents: write
       pull-requests: read
@@ -33,13 +37,6 @@ jobs:
         with:
           token: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}
 
-      - name: Find runtime cask
-        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
-        run: |
-          cask="$(python3 .github/scripts/autobump-runtime.py find)"
-          [[ "$cask" != *$'\n'* && "$cask" != *$'\r'* ]]
-          printf 'RUNTIME_CASK=%s\n' "$cask" >> "$GITHUB_ENV"
-
       - name: Preview and validate cask bumps
         id: cask-bumps
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
@@ -48,18 +45,16 @@ jobs:
         run: |
           proposals="$(mktemp -d "$RUNNER_TEMP/cask-bumps.XXXXXX")"
           echo "proposals=$proposals" >> "$GITHUB_OUTPUT"
-          # Check the runtime cask separately: all of its pins must bump together.
+          python3 .github/scripts/autobump-proposals.py list --exclude-file "$RUNTIME_CASK_REGISTRY" > "$proposals/casks"
           casks=()
           while IFS= read -r -d '' path; do
             token="${path##*/}"
-            if [[ "$token" == *.rb && "$path" != "$RUNTIME_CASK" ]]; then
-              casks+=("$TAP_NAME/${token%.rb}")
-            fi
-          done < <(git ls-files -z -- Casks/)
+            casks+=("$TAP_NAME/${token%.rb}")
+          done < "$proposals/casks"
           if [[ -n "${casks[0]:-}" ]]; then
             brew bump --cask --write-pr-to="$proposals" "${casks[@]}"
           fi
-          python3 .github/scripts/autobump-proposals.py apply --exclude "$RUNTIME_CASK" "$proposals"
+          python3 .github/scripts/autobump-proposals.py apply --exclude-file "$RUNTIME_CASK_REGISTRY" "$proposals"
 
           if git diff --quiet -- Casks/; then
             echo 'No cask bumps available.'
@@ -83,7 +78,7 @@ jobs:
 
           git config --local user.name 'github-actions[bot]'
           git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          python3 .github/scripts/autobump-proposals.py commit --exclude "$RUNTIME_CASK" "$PROPOSALS"
+          python3 .github/scripts/autobump-proposals.py commit --exclude-file "$RUNTIME_CASK_REGISTRY" "$PROPOSALS"
           git push origin HEAD:refs/heads/main
 
       # Publish general bumps first, so failures in the runtime feed cannot block them.
@@ -93,27 +88,32 @@ jobs:
         env:
           TAP_NAME: ${{ steps.set-up-homebrew.outputs.tap-name }}
         run: |
-          if [[ ! -f "$RUNTIME_CASK" ]]; then
+          if ! runtime_cask="$(python3 .github/scripts/autobump-runtime.py find "$RUNTIME_CASK_REGISTRY")"; then
+            echo '::warning::Runtime cask selection failed; skipping the runtime bump.'
             exit 0
           fi
-          version="$(python3 .github/scripts/autobump-runtime.py bump "$RUNTIME_CASK")"
+          if [[ -z "$runtime_cask" ]]; then
+            exit 0
+          fi
+          version="$(python3 .github/scripts/autobump-runtime.py bump "$runtime_cask")"
           if [[ -z "$version" ]]; then
             exit 0
           fi
 
-          token="${RUNTIME_CASK##*/}"
+          token="${runtime_cask##*/}"
           cask="$TAP_NAME/${token%.rb}"
-          git diff --check -- "$RUNTIME_CASK"
+          git diff --check -- "$runtime_cask"
           brew trust --tap "$TAP_NAME"
           brew style "$cask"
           brew audit --cask --online "$cask"
           brew livecheck --cask "$cask"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          printf 'cask=%s\nversion=%s\n' "$runtime_cask" "$version" >> "$GITHUB_OUTPUT"
 
       - name: Push runtime cask bump to main
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && steps.runtime-bump.outputs.version != ''
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
         env:
+          RUNTIME_CASK: ${{ steps.runtime-bump.outputs.cask }}
           RUNTIME_CASK_VERSION: ${{ steps.runtime-bump.outputs.version }}
         run: |
           git config --local user.name 'github-actions[bot]'

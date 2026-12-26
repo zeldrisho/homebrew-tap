@@ -13,20 +13,15 @@ PLATFORMS = ("darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64")
 DIGEST = r"[0-9a-f]{64}"
 SEMVER = r"[0-9]+\.[0-9]+\.[0-9]+"
 CASK_VERSION = rf'^  version "({SEMVER}),([0-9]{{12}})"$'
-RUNTIME_PINS = re.compile(r"^  (node_sha256|pi_env_sha256) = \{$", re.MULTILINE)
 CURL = ["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
         "--proto", "=https", "--proto-redir", "=https", "--retry", "3"]
 
 
-def find_cask():
-    # Casks bundling both runtimes need their pins updated alongside the server.
+def find_cask(registry):
     paths = subprocess.check_output(["git", "ls-files", "-z", "--", "Casks/"], text=True)
-    matches = []
-    for name in filter(None, paths.split("\0")):
-        path = Path(name)
-        if path.suffix == ".rb" and not path.is_symlink() and path.is_file():
-            if set(RUNTIME_PINS.findall(path.read_text(encoding="utf-8"))) == {"node_sha256", "pi_env_sha256"}:
-                matches.append(path)
+    registered = {Path(name) for name in registry.read_text().splitlines() if name}
+    tracked = {Path(name) for name in paths.split("\0") if name.endswith(".rb")}
+    matches = sorted(path for path in registered & tracked if path.is_file() and not path.is_symlink())
     if len(matches) > 1:
         raise ValueError(f"Expected at most one runtime cask, found: {matches}")
     return matches[0] if matches else None
@@ -144,13 +139,14 @@ def update_cask(cask, manifest, package, server_key):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("find", help="find the tracked cask with runtime pins")
+    find = commands.add_parser("find", help="select the registered runtime cask")
+    find.add_argument("registry", type=Path)
     bump = commands.add_parser("bump", help="check a runtime cask for updates")
     bump.add_argument("cask", type=Path)
     args = parser.parse_args()
 
     if args.command == "find":
-        path = find_cask()
+        path = find_cask(args.registry)
         if path is not None:
             print(path)
     else:
