@@ -8,10 +8,6 @@ cask "pi-coding-agent" do
          arm64_linux:  "5c3c02ebf6df79153b7dba9642b57f42868e00bc6439f43c258b80bb6ac270b7",
          x86_64_linux: "993e539ef8b49a0b90e6ea2bf343521af1f340917e4bbeef66c30b71711a0966"
 
-  on_macos do
-    depends_on macos: :ventura
-  end
-
   url "https://github.com/earendil-works/pi/releases/download/v#{version}/pi-#{os}-#{arch}.tar.gz"
   name "Pi"
   desc "Terminal-based AI coding agent"
