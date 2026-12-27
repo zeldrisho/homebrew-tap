@@ -7,7 +7,7 @@ cask "iconchanger" do
   desc "Customise app and folder icons"
   homepage "https://github.com/zeldrisho/macIconChanger"
 
-  depends_on macos: :ventura
+  depends_on :macos
 
   app "IconChanger.app"
 
